@@ -24,37 +24,9 @@ def get_masks(num_nodes, train_ratio=0.6, seed=42):
 
 def load_training_data():
     if Config.DATASET_NAME == 'Facebook':
-        from torch_geometric.data import Data
-        from torch_geometric.utils import coalesce, degree
-
-        # 1. 复用 data_builder 中的逻辑
+        from data_builder import load_facebook_with_features
         raw_dir = r"D:\MCR_Net_Project\data\Facebook\ego-facebook\raw\facebook"
-        all_edges = []
-        edge_files = glob.glob(os.path.join(raw_dir, "*.edges"))
-
-        if not edge_files:
-            raise FileNotFoundError(f"在 {raw_dir} 中没找到 .edges 文件，请确认路径！")
-
-        for f_path in edge_files:
-            with open(f_path, 'r') as f:
-                for line in f:
-                    u, v = map(int, line.split())
-                    all_edges.append([u, v])
-                    all_edges.append([v, u])  # 无向图
-
-        # 2. 转换为 Tensor 并去重
-        edge_index = torch.tensor(all_edges, dtype=torch.long).t().contiguous()
-        edge_index = coalesce(edge_index)
-
-        # 3. 确定节点总数并生成特征
-        num_nodes = edge_index.max().item() + 1
-        # 生成度特征
-        deg = degree(edge_index[0], num_nodes).view(-1, 1)
-        x = deg.repeat(1, 128)
-
-        # 4. 构建 Data 对象并直接送入 GPU (CUDA)
-        data = Data(x=x, edge_index=edge_index).to(Config.DEVICE)
-
+        data = load_facebook_with_features(raw_dir).to(Config.DEVICE)
     elif Config.DATASET_NAME == 'Cora':
         dataset = Planetoid(root=f'{Config.DATA_DIR}/Cora', name='Cora')
         data = dataset[0].to(Config.DEVICE)
@@ -73,13 +45,21 @@ def load_training_data():
     for i in range(data.num_nodes):
         y_true[i] = ic_labels_dict.get(i, 0.0)
 
+    # Min-Max 归一化：将影响力映射到 0~1 区间
+    y_min = y_true.min()
+    y_max = y_true.max()
+    y_true = (y_true - y_min) / (y_max - y_min + 1e-8)
+
     print(f"数据加载完毕 -> 节点数: {data.num_nodes}, 边数: {data.edge_index.shape[1]}")
     return data, diffused_data, y_true
 
 
 if __name__ == '__main__':
     data, diffused_data, y_true = load_training_data()
+
     criterion = nn.MSELoss()
+    # criterion = nn.SmoothL1Loss()
+
     os.makedirs('./checkpoints', exist_ok=True)
 
     # === 获取全局统一的训练/测试掩码 ===
@@ -89,8 +69,8 @@ if __name__ == '__main__':
 
     # ================= 控制台 =================
     # 设为 True 则进行训练，设为 False 则跳过
-    TRAIN_GCN = True
-    TRAIN_GAT = True
+    TRAIN_GCN = False
+    TRAIN_GAT = False
     TRAIN_MCRNET = True
     # ==============================================
 
@@ -242,4 +222,4 @@ if __name__ == '__main__':
         plot_name = f'loss_curve_mcrnet_{Config.RUN_VERSION}.png'
         plt.savefig(plot_name, dpi=300, bbox_inches='tight')
         print(f"--> 训练曲线已保存为: {plot_name}")
-        plt.show()
+        # plt.show()

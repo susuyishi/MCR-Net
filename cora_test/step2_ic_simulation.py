@@ -8,11 +8,6 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 import os
-
-
-# ==========================================
-# 1. 定义工作函数（必须写在最外面，Windows多进程才安全）
-# ==========================================
 def simulate_single_node(args):
     """
     计算单个节点在 IC 模型下的平均感染人数
@@ -44,17 +39,10 @@ def simulate_single_node(args):
     avg_infected = total_infected / num_simulations
     return node, avg_infected
 
-
-# ==========================================
-# 2. 主程序入口
-# ==========================================
 if __name__ == '__main__':
-    # 自动获取你电脑的 CPU 核心数
     num_cores = multiprocessing.cpu_count()
-    # 留出 2 个核心给操作系统和 PyCharm，防止电脑卡死  max(1, num_cores - 2)
     max_workers = 8 if num_cores >= 10 else max(1, num_cores - 2)
 
-    print("====== 第一步：准备 Cora 图数据 ======")
     dataset = Planetoid(root='./data/Cora', name='Cora')
     data = dataset[0]
     G = to_networkx(data, to_undirected=True)
@@ -65,16 +53,14 @@ if __name__ == '__main__':
     print(f"你的 CPU 总核心数为: {num_cores}，本次启用核心数: {max_workers}")
 
     # ================= 核心参数设置 =================
-    num_simulations = 50  # 模拟次数：对每个节点模拟50次取平均（兼顾速度和准确性）
-    fraction_infected = 0.1  # 传播概率：10%
+    num_simulations = 50  # 模拟次数：对每个节点模拟50次取平均
+    fraction_infected = 0.1
     # ================================================
 
     influence_scores = {}
 
-    # 将任务打包 (2700多个节点，就是2700多个任务)
     tasks = [(node, G, num_simulations, fraction_infected) for node in nodes_list]
 
-    print("\n====== 第二步：开启多进程并发计算，进度条启动！ ======")
     # 开启多进程池
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
         # 提交所有任务
@@ -88,7 +74,6 @@ if __name__ == '__main__':
             except Exception as e:
                 print(f"节点仿真出错: {e}")
 
-    print("\n====== 第三步：保存 Ground Truth 标签 ======")
     save_path = '../data/cora_ic_labels.pt'
     os.makedirs('../data', exist_ok=True)
     # 将包含所有节点影响力的字典保存为 PyTorch 格式
@@ -96,8 +81,7 @@ if __name__ == '__main__':
 
     print(f"大功告成！标签已成功保存至: {save_path}")
 
-    # 顺便展示一下排名前 5 的“超级大V”节点
     sorted_nodes = sorted(influence_scores.items(), key=lambda x: x[1], reverse=True)
-    print("\n[预览] 影响力排名前 5 的节点及其平均感染人数:")
+    print("\n影响力排名前 5 的节点及其平均感染人数:")
     for node, score in sorted_nodes[:5]:
         print(f"节点 ID: {node}, 平均可感染人数: {score:.2f}")

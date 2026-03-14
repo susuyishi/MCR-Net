@@ -89,7 +89,6 @@ def evaluate_seed_set_spread(G, seed_nodes, num_simulations=50, fraction_infecte
 # ==========================================
 if __name__ == '__main__':
     # --- 准备数据 ---
-    print("====== 1. 准备图数据与真实标签 ======")
     dataset = Planetoid(root='./data/Cora', name='Cora')
     data = dataset[0]
     diffused_data = torch.load('../data/cora_diffused.pt', weights_only=False)
@@ -106,15 +105,15 @@ if __name__ == '__main__':
     EPOCHS = 200  # 统一训练轮数
     print(f"本次实验任务：选出最核心的 {K} 个节点。训练轮数: {EPOCHS}")
 
-    # --- 基线选点：传统启发式 ---
-    print("\n====== 2. 正在运行传统基线算法 (Degree, PageRank) ======")
+    # --- 传统启发式 ---
+    print("\n====== 正在运行传统基线算法 (Degree, PageRank) ======")
     degree_dict = nx.degree_centrality(G)
     top_k_degree = sorted(degree_dict, key=degree_dict.get, reverse=True)[:K]
 
     pr_dict = nx.pagerank(G, alpha=0.85)
     top_k_pr = sorted(pr_dict, key=pr_dict.get, reverse=True)[:K]
 
-    # --- 基线选点：GCN ---
+    # --- GCN ---
     print("正在训练原始 GCN 模型...")
     gcn_model = BasicGCN(data.num_features, 64)
     optimizer_gcn = torch.optim.Adam(gcn_model.parameters(), lr=0.005)
@@ -129,7 +128,7 @@ if __name__ == '__main__':
         _, top_k_gcn = torch.topk(gcn_model(data.x, data.edge_index).squeeze(), K)
         top_k_gcn = top_k_gcn.tolist()
 
-    # --- 基线选点：GAT ---
+    # --- GAT ---
     print("正在训练原始 GAT 模型...")
     gat_model = BasicGAT(data.num_features, 64)
     optimizer_gat = torch.optim.Adam(gat_model.parameters(), lr=0.005)
@@ -143,8 +142,8 @@ if __name__ == '__main__':
         _, top_k_gat = torch.topk(gat_model(data.x, data.edge_index).squeeze(), K)
         top_k_gat = top_k_gat.tolist()
 
-    # --- 本文方法：MCR-Net ---
-    print("正在训练本文 MCR-Net (带对比学习与双视图)...")
+    # --- MCR-Net ---
+    print("正在训练 MCR-Net (带对比学习与双视图)...")
     mcr_model = MCRNet(in_channels=data.num_features, hidden_channels=64, proj_channels=32)
     optimizer_mcr = torch.optim.Adam(mcr_model.parameters(), lr=0.005)
 
@@ -164,8 +163,6 @@ if __name__ == '__main__':
         _, top_k_mcrnet = torch.topk(final_scores.squeeze(), K)
         top_k_mcrnet = top_k_mcrnet.tolist()
 
-    # --- 终极对决 ---
-    print("\n====== 3. 终极对决：五大模型上擂台进行联合传播测试 ======")
     print("正在运行 IC 动力学仿真评估 (约需1分钟)...\n")
 
     spread_degree = evaluate_seed_set_spread(G, top_k_degree)
@@ -175,9 +172,9 @@ if __name__ == '__main__':
     spread_mcrnet = evaluate_seed_set_spread(G, top_k_mcrnet)
 
     print("-" * 50)
-    print(f"[传统基线] Degree Top-50，最终平均感染: {spread_degree:.2f} 人")
-    print(f"[传统基线] PageRank Top-50，最终平均感染: {spread_pr:.2f} 人")
-    print(f"[深度学习] 原始GCN Top-50，最终平均感染: {spread_gcn:.2f} 人")
-    print(f"[深度学习] 原始GAT Top-50，最终平均感染: {spread_gat:.2f} 人")
-    print(f"[本文方法] MCR-Net Top-50，最终平均感染: {spread_mcrnet:.2f} 人")
+    print(f"Degree Top-50，最终平均感染: {spread_degree:.2f} 人")
+    print(f"PageRank Top-50，最终平均感染: {spread_pr:.2f} 人")
+    print(f"原始GCN Top-50，最终平均感染: {spread_gcn:.2f} 人")
+    print(f"原始GAT Top-50，最终平均感染: {spread_gat:.2f} 人")
+    print(f"MCR-Net Top-50，最终平均感染: {spread_mcrnet:.2f} 人")
     print("-" * 50)

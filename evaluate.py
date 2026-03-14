@@ -1,7 +1,5 @@
 # evaluate.py
-import glob
 import os
-
 import torch
 import networkx as nx
 import numpy as np
@@ -57,7 +55,10 @@ def print_metrics(model_name, y_true, y_pred, G, test_mask, K=50):
     tau, _ = kendalltau(y_t_test, y_p_test)
 
     # 2. 提取 Top-K 并计算真实传播范围
-    top_k_indices = np.argsort(y_p_flat)[::-1][:K].tolist()
+    y_p_masked = y_p_flat.copy()
+    y_p_masked[~test_mask] = -np.inf  # 非测试节点得分设为负无穷，确保不被选中
+
+    top_k_indices = np.argsort(y_p_masked)[::-1][:K].tolist()
     spread = evaluate_seed_set_spread(G, top_k_indices, Config.NUM_SIMULATIONS, Config.INFECT_PROB)
 
     print(f"[{model_name.ljust(10)}] NDCG@{K}: {ndcg:.4f} | Kendall Tau: {tau:.4f} | 最终传播感染人数: {spread:.2f}")
@@ -66,32 +67,9 @@ def print_metrics(model_name, y_true, y_pred, G, test_mask, K=50):
 if __name__ == '__main__':
     print(f"====== 加载 {Config.DATASET_NAME} 测试环境 ======")
     if Config.DATASET_NAME == 'Facebook':
-        from torch_geometric.data import Data
-
+        from data_builder import load_facebook_with_features
         raw_dir = r"D:\MCR_Net_Project\data\Facebook\ego-facebook\raw\facebook"
-        all_edges = []
-        edge_files = glob.glob(os.path.join(raw_dir, "*.edges"))
-
-        if not edge_files:
-            raise FileNotFoundError(f"在 {raw_dir} 中没找到 .edges 文件，请确认路径！")
-
-        for f_path in edge_files:
-            with open(f_path, 'r') as f:
-                for line in f:
-                    u, v = map(int, line.split())
-                    all_edges.append([u, v])
-                    all_edges.append([v, u])
-
-        edge_index = torch.tensor(all_edges, dtype=torch.long).t().contiguous()
-        edge_index = coalesce(edge_index)
-
-        num_nodes = edge_index.max().item() + 1
-        # 生成度特征
-        deg = degree(edge_index[0], num_nodes).view(-1, 1)
-        x = deg.repeat(1, 128)
-
-        data = Data(x=x, edge_index=edge_index)
-
+        data = load_facebook_with_features(raw_dir)
     elif Config.DATASET_NAME == 'Cora':
         dataset = Planetoid(root=f'{Config.DATA_DIR}/Cora', name='Cora')
         data = dataset[0]
@@ -130,7 +108,7 @@ if __name__ == '__main__':
     y_pred_pr = np.array([pr_dict.get(i, 0) for i in range(data.num_nodes)])
     print_metrics("PageRank", y_true, y_pred_pr, G, test_mask_np)
 
-    # --- 2. 深度学习基线与本文模型 ---
+    # --- 2. 深度学习基线与MCR-Net ---
     with torch.no_grad():
         # [加载 GCN]
         if os.path.exists(Config.EVAL_GCN_PATH):
@@ -142,7 +120,7 @@ if __name__ == '__main__':
             print_metrics("GCN", y_true, gcn(data.x.to(Config.DEVICE), data.edge_index.to(Config.DEVICE)).cpu().numpy(),
                           G, test_mask_np)
         else:
-            print(f"\n[跳过] 未找到 GCN 指定模型: {Config.EVAL_GCN_PATH}")
+            print(f"\n未找到 GCN 指定模型: {Config.EVAL_GCN_PATH}")
 
         # [加载 GAT]
         if os.path.exists(Config.EVAL_GAT_PATH):
@@ -154,7 +132,7 @@ if __name__ == '__main__':
             print_metrics("GAT", y_true, gat(data.x.to(Config.DEVICE), data.edge_index.to(Config.DEVICE)).cpu().numpy(),
                           G, test_mask_np)
         else:
-            print(f"\n[跳过] 未找到 GAT 指定模型: {Config.EVAL_GAT_PATH}")
+            print(f"\n未找到 GAT 指定模型: {Config.EVAL_GAT_PATH}")
 
         # [加载 MCR-Net]
         if os.path.exists(Config.EVAL_MCRNET_PATH):

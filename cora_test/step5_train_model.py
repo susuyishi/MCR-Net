@@ -4,10 +4,6 @@ import torch.nn.functional as F
 from torch_geometric.nn import GATConv
 from torch_geometric.datasets import Planetoid
 
-
-# ==========================================
-# 1. 复制过来的 MCR-Net 模型结构
-# ==========================================
 class MCRNet(nn.Module):
     def __init__(self, in_channels, hidden_channels, proj_channels):
         super(MCRNet, self).__init__()
@@ -34,7 +30,7 @@ class MCRNet(nn.Module):
 
 
 # ==========================================
-# 2. 定义对比学习损失函数 (InfoNCE)
+# 定义对比学习损失函数 (InfoNCE)
 # ==========================================
 def info_nce_loss(z1, z2, temperature=0.5):
     """
@@ -71,7 +67,7 @@ if __name__ == '__main__':
     data = dataset[0].to(device)
     diffused_data = torch.load('../data/cora_diffused.pt', weights_only=False).to(device)
 
-    # 加载你的 IC 模型“真实影响力”标签，并从字典转换为 Tensor
+    # 加载 IC 模型“真实影响力”标签，并从字典转换为 Tensor
     ic_labels_dict = torch.load('../data/cora_ic_labels.pt', weights_only=False)
     y_true = torch.zeros(data.num_nodes, 1).to(device)
     for i in range(data.num_nodes):
@@ -81,14 +77,14 @@ if __name__ == '__main__':
         # 2. 初始化模型和优化器
     model = MCRNet(in_channels=data.num_features, hidden_channels=64, proj_channels=32).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.005, weight_decay=5e-4)
-    # 用均方误差(MSE)作为回归预测分数的基础损失，这能有效优化节点分数的绝对大小与相对排序
+    # 用均方误差(MSE)作为回归预测分数的基础损失
     criterion_score = nn.MSELoss()
 
-    # 超参数：用来平衡两个损失的权重
+    # 超参数
     lambda_1 = 0.1  # 对比学习损失的权重
     lambda_2 = 1.0  # 预测排序损失的权重
 
-    print("\n====== 开始联合训练 (Epoch: 200) ======")
+    print("\n====== 开始联合训练 ======")
     model.train()
 
     for epoch in range(1, 201):
@@ -117,7 +113,6 @@ if __name__ == '__main__':
 
     print("\n====== 训练完成！模型已初具雏形 ======")
 
-    # 训练完后，我们可以直接看一下模型预测的前 5 名是谁
     model.eval()
     with torch.no_grad():
         final_scores, _, _ = model(data.x, data.edge_index, diffused_data.edge_index)

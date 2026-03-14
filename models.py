@@ -42,11 +42,18 @@ class MCRNet(nn.Module):
         )
 
     def forward(self, x, edge_index_topo, edge_index_diff=None):
+        # Dropout 防止稀疏特征过拟合
+        x = F.dropout(x, p=0.5, training=self.training)
+
         z_topo = self.encoder(x, edge_index_topo)
+        z_topo = F.dropout(F.elu(z_topo), p=0.5, training=self.training)
+
         proj_topo = self.proj_head(z_topo)
 
         if self.use_diffusion and edge_index_diff is not None:
             z_diff = self.encoder(x, edge_index_diff)
+            z_diff = F.dropout(F.elu(z_diff), p=0.5, training=self.training)
+
             proj_diff = self.proj_head(z_diff)
             z_fusion = torch.cat([z_topo, z_diff], dim=1)
         else:
